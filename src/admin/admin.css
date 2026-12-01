@@ -233,6 +233,7 @@
     padding: 0.75rem 1.5rem; border-radius: 50px; font-weight: 600; cursor: pointer;
 }
 .btn-secondary:hover { background: #cbd5e0; }
+.btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .btn-icon {
     background: transparent; border: none; color: var(--text-muted);

@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PencilSimple, Trash, Star, Eye, EyeSlash, CaretUp, CaretDown } from '@phosphor-icons/react';
+import { PencilSimple, Trash, Star, Eye, EyeSlash, CaretUp, CaretDown, FileXls } from '@phosphor-icons/react';
 import { useAdmin } from '../context/AdminContext';
 import { useToast } from '../context/ToastContext';
 import { formatMoney } from '../utils/posUtils';
+import { downloadStockExcel, LOW_STOCK_THRESHOLD } from '../utils/stockExport';
 import { ConfirmModal } from './ConfirmModal';
 import type { Product } from '../../types/product';
 import { Paginator, usePaginator } from '../Paginator';
 
 const PAGE_SIZE = 15;
-const LOW_STOCK_THRESHOLD = 5;
 const COMPACT_FILTER_STYLE: React.CSSProperties = { padding: '0.25rem 0.75rem', fontSize: '0.75rem', minWidth: '150px' };
 
 const StockBadge: React.FC<{ stock: number }> = ({ stock }) => {
@@ -82,7 +82,7 @@ interface PendingVisibility {
 /** Inventario: grilla ordenable con filtros; permite ocultar/mostrar, marcar best seller, editar y eliminar productos. */
 export const Stock: React.FC = () => {
   const navigate = useNavigate();
-  const { state, updateProduct, updateProductLocal, deleteProduct } = useAdmin();
+  const { state, updateProduct, updateProductLocal, deleteProduct, discountRates } = useAdmin();
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [supplier, setSupplier] = useState('');
@@ -90,6 +90,7 @@ export const Stock: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [sortConfig, setSortConfig] = useState<SortConfig | null>(null);
   const [featuringId, setFeaturingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const categories = useMemo(
     () => [...new Set(state.products.map(p => p.categories?.name).filter(Boolean))].sort() as string[],
@@ -211,6 +212,21 @@ export const Stock: React.FC = () => {
     showToast('Producto eliminado', 'success');
     setDeleteConfirmId(null);
   }, [deleteConfirmId, deleteProduct, showToast]);
+
+  // Exporta lo que se ve en la grilla: mismos filtros y mismo orden
+  const handleExport = useCallback(async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await downloadStockExcel({ products: sortedProducts, rates: discountRates, filters: { search, category, supplier } });
+      showToast('Excel de inventario descargado', 'success');
+    } catch {
+      showToast('No se pudo generar el Excel', 'error');
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, sortedProducts, discountRates, search, category, supplier, showToast]);
+
   return (
     <section className="view-section active flex-col">
       <div className="section-header" style={{ flexWrap: 'wrap', gap: '1rem' }}>
@@ -226,6 +242,17 @@ export const Stock: React.FC = () => {
             <option value="">Todos los proveedores</option>
             {suppliers.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '0.3rem 0.9rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+            onClick={handleExport}
+            disabled={exporting || sortedProducts.length === 0}
+            title="Descargar el inventario filtrado en Excel"
+          >
+            <FileXls size={16} weight="bold" />
+            {exporting ? 'Generando…' : 'Exportar Excel'}
+          </button>
           <button className="btn-accent" style={{ padding: '0.3rem 0.9rem', fontSize: '0.75rem' }} onClick={() => navigate('/admin/products/new')}>
             + Nuevo Producto
           </button>
